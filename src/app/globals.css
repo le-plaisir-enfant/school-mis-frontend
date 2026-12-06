@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/* Colours and type taken from the MIS design file. */
+@theme inline {
+  --color-navy: #081537;
+  --color-brand: #173c9d;
+  --color-tint: #e8edfd;
+  --color-line: rgb(0 0 0 / 0.1);
+  --color-muted: #6d6d6d;
+  --color-ok: #07741a;
+  --color-warn: #df5206;
+  --color-danger: #dd0b0e;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: #ffffff;
+  color: #000000;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
