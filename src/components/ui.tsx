@@ -105,10 +105,11 @@ const TONES: Record<string, string> = {
   red: "bg-danger/10 text-danger",
   orange: "bg-warn/10 text-warn",
   blue: "bg-tint text-brand",
+  navy: "bg-navy text-white",
   grey: "bg-black/5 text-muted",
 };
 const STATUS_TONE: Record<string, string> = {
-  ACTIVE: "green", PRESENT: "green", APPROVED: "green", VERIFIED: "green", PUBLISHED: "green", COMPLETED: "green", EMAILED: "green", ENROLLED: "green",
+  ACTIVE: "navy", PRESENT: "green", APPROVED: "green", VERIFIED: "green", PUBLISHED: "green", COMPLETED: "green", EMAILED: "green", ENROLLED: "green",
   INACTIVE: "red", ABSENT: "red", REJECTED: "red", SUSPENDED: "red", VOIDED: "red", LOGIN_FAILED: "red", DELETED: "red",
   INVITED: "orange", LATE: "orange", SUBMITTED: "orange", FOLLOW_UP: "orange", IN_PROGRESS: "orange", PENDING: "orange", NEW: "blue",
   GENERATED: "blue", EXCUSED: "blue", PERMISSION: "blue",
@@ -127,10 +128,10 @@ export function Badge({ value, tone }: { value?: string | null; tone?: string })
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-tint px-5 py-4">
       <div>
-        <h1 className="text-xl font-bold text-navy">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-muted">{subtitle}</p>}
+        <h1 className="text-[23px] font-bold text-navy">{title}</h1>
+        {subtitle && <p className="mt-1 text-[13px] font-medium text-navy/70">{subtitle}</p>}
       </div>
       {children && <div className="no-print flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -151,11 +152,14 @@ export function Card({ title, action, children, className }: { title?: string; a
   );
 }
 
-export function Stat({ label: text, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "ok" }) {
+export function Stat({ label: text, value, tone, icon }: { label: string; value: ReactNode; tone?: "warn" | "ok"; icon?: ReactNode }) {
   return (
-    <div className="rounded-[10px] bg-tint px-4 py-3">
-      <p className="text-xs font-semibold text-navy/80">{text}</p>
-      <p className={cx("mt-1 text-2xl font-bold", tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-black")}>{value}</p>
+    <div className="rounded-[10px] bg-white px-4 py-3 shadow-[0_1px_4px_rgba(8,21,55,0.08)]">
+      <div className="flex items-center gap-2">
+        {icon && <span className="grid size-8 place-items-center rounded-full bg-tint text-navy">{icon}</span>}
+        <p className="text-sm font-semibold text-navy">{text}</p>
+      </div>
+      <p className={cx("mt-1.5 text-[25px] font-bold", tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-black")}>{value}</p>
     </div>
   );
 }
@@ -327,7 +331,7 @@ export function DataTable<R extends Record<string, any>>({
         <thead>
           <tr className="bg-tint text-xs text-navy">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx("whitespace-nowrap px-3 py-2 font-semibold first:rounded-l-md last:rounded-r-md", c.right && "text-right")}>
+              <th key={c.key} scope="col" className={cx("whitespace-nowrap px-3 py-2.5 font-semibold first:rounded-l-md last:rounded-r-md", c.right && "text-right")}>
                 {c.sortable && onSort ? (
                   <button className="font-semibold hover:underline" onClick={() => onSort(c.key)}>
                     {c.label} {sort?.key === c.key ? (sort.dir === "asc" ? "↑" : "↓") : ""}
@@ -358,20 +362,28 @@ export function DataTable<R extends Record<string, any>>({
 export function Pagination({ page, limit, total, onPage }: { page: number; limit: number; total: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / limit));
   if (!total) return null;
+  const nums = Array.from({ length: Math.min(pages, 5) }, (_, i) => i + 1);
   return (
     <div className="mt-3 flex items-center justify-between text-xs text-muted">
       <span>
         Showing {(page - 1) * limit + 1}–{Math.min(total, page * limit)} of {total}
       </span>
       <div className="flex items-center gap-1">
-        <Button small variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Previous
+        <Button small variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
+          ‹
         </Button>
-        <span className="px-2">
-          Page {page} of {pages}
-        </span>
-        <Button small variant="outline" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Next
+        {nums.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onPage(n)}
+            className={cx("grid size-7 place-items-center rounded-md text-xs font-semibold", n === page ? "bg-navy text-white" : "text-navy hover:bg-tint")}
+          >
+            {n}
+          </button>
+        ))}
+        <Button small variant="outline" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page">
+          ›
         </Button>
       </div>
     </div>

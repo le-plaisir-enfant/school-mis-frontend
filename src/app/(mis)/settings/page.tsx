@@ -53,7 +53,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle={`Signed in as ${me.fullName} (${me.username}) · ${me.role.name}`} />
+      <PageHeader title="System Settings" subtitle={`Signed in as ${me.fullName} (${me.username}) · ${me.role.name}`} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Change Password">
           <form onSubmit={changePassword} className="space-y-3">

@@ -183,7 +183,7 @@ export function FilterBar({ list, filters, searchable = true, children }: { list
       {searchable && (
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted" />
-          <input aria-label="Search" className={`${inputClass} pl-8`} placeholder="Search…" value={list.search} onChange={(e) => list.setSearch(e.target.value)} />
+          <input aria-label="Search" className={`${inputClass} rounded-full bg-tint pl-8`} placeholder="Search…" value={list.search} onChange={(e) => list.setSearch(e.target.value)} />
         </div>
       )}
       {filters?.map((f) =>
@@ -310,9 +310,9 @@ export function Resource({
   const actions = (
     <>
       {headerActions?.(reload)}
-      {writable && canCreate && (
+          {writable && canCreate && (
         <Button onClick={() => setForm({ row: null })}>
-          <Plus className="size-4" /> Add {noun}
+          <Plus className="size-4" /> Add a new {noun}
         </Button>
       )}
     </>
