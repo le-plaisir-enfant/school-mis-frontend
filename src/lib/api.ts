@@ -15,13 +15,19 @@ type Options = { method?: string; body?: unknown; form?: FormData };
 export async function api<T = any>(path: string, { method = "GET", body, form }: Options = {}): Promise<T> {
   let res: Response;
   try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
     res = await fetch(`/api${path}`, {
       method,
       credentials: "same-origin",
+      signal: ctrl.signal,
       headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
       body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
-    });
-  } catch {
+    }).finally(() => clearTimeout(t));
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") {
+      throw new ApiError("The server took too long to respond. Try again.", 0);
+    }
     throw new ApiError("Cannot reach the server. Check your connection and try again.", 0);
   }
   if (res.status === 401 && !path.startsWith("/auth/")) {

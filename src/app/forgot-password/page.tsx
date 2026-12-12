@@ -82,7 +82,7 @@ export default function ForgotPasswordPage() {
     );
 
   return (
-    <AuthFrame title="Forgot Password" subtitle="Enter your email or username and we will send you a verification code">
+    <AuthFrame title="Forgot Password ?" subtitle="Enter your email address and we’ll send you a reset link">
       <form
         onSubmit={(e) =>
           run(e, async () => {
@@ -92,8 +92,12 @@ export default function ForgotPasswordPage() {
         }
       >
         <AuthError text={error} />
-        <PillInput label="Email or Username" autoComplete="username" required autoFocus value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
-        <PillButton loading={busy}>Send Code</PillButton>
+        <PillInput label="Enter Your Email" autoComplete="username" required autoFocus value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+        <div className="mx-auto mt-4 max-w-[238px]">
+          <PillButton loading={busy} rectangular>
+            Send Reset Link
+          </PillButton>
+        </div>
       </form>
       <BackToLogin />
     </AuthFrame>
