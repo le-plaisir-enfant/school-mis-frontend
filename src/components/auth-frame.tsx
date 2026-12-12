@@ -63,16 +63,6 @@ export function PillButton({ children, loading, rectangular }: { children: React
   );
 }
 
-export function RecaptchaCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="mt-4 mb-1 flex cursor-pointer items-center justify-end gap-3">
-      <input type="checkbox" className="size-[26px] rounded-sm border border-black/15 accent-brand" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="text-[15px] font-medium">I’m not a robot</span>
-      <img src="/brand/recaptcha.svg" alt="" width={31} height={30} className="size-[30px]" />
-    </label>
-  );
-}
-
 export function AuthError({ text }: { text: string }) {
   return text ? <p role="alert" className="mb-4 rounded-2xl bg-danger/10 px-5 py-2.5 text-[13px] font-medium text-danger">{text}</p> : null;
 }

@@ -188,7 +188,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={me}>
       <FeedbackProvider>
-        <div className="min-h-screen bg-white lg:pl-[280px]">
+        <div className="min-h-screen bg-white lg:pl-[280px] print:pl-0!">
           {open && <div className="fixed inset-0 z-30 bg-navy/50 lg:hidden" onClick={() => setOpen(false)} />}
           <aside className={cx("no-print fixed inset-y-0 left-0 z-40 flex w-[280px] flex-col bg-navy text-white transition-transform lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")}>
             <div className="flex flex-col items-center px-6 pb-5 pt-7 text-center">
@@ -247,7 +247,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className="h-10 w-full rounded-md bg-tint px-9 text-[13px] text-navy placeholder:text-muted/80 focus:outline-none focus:ring-2 focus:ring-brand/25"
               />
             </form>
-            <div className="relative">
+            <div className="relative ml-auto">
               <button type="button" aria-label="Notifications" onClick={openBell} className="relative grid size-10 place-items-center rounded-full hover:bg-tint">
                 <Bell className="size-5 text-navy" />
                 <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-danger" />

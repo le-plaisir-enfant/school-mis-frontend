@@ -47,7 +47,8 @@ export function Button({
       )}
     >
       {loading && <Loader2 className="size-3.5 animate-spin" />}
-      {children}
+      {/* Wrapped so the spinner can still be inserted after the browser's page translation has rewritten the text. */}
+      <span className="contents">{children}</span>
     </button>
   );
 }

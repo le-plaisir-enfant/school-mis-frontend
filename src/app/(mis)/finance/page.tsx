@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { type ApiError, api, download, fmtDate, fmtMoney, qs, today } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { FEE_CATEGORIES, FEE_FREQUENCIES, PAYMENT_METHODS, SCHOOL_ACCOUNTS } from "@/lib/school";
 import { AutoForm, FilterBar, Resource, type Row, useListQuery } from "@/components/resource";
-import { Badge, Button, Card, DataTable, ErrorBox, Modal, PageHeader, Pagination, SOURCES, Select, Spinner, Stat, Tabs, useFeedback, useFetch } from "@/components/ui";
+import { Badge, Button, Card, DataTable, ErrorBox, Field, Modal, PageHeader, Pagination, SOURCES, Select, Spinner, Stat, Tabs, inputClass, useFeedback, useFetch } from "@/components/ui";
 
 const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Supplies", "Maintenance", "Transport", "Food", "Events", "Other"].map((c) => ({ value: c, label: c }));
 const students = { url: "/students?limit=500&status=ACTIVE", label: (s: Row) => `${s.lastName} ${s.firstName} · ${s.regNo}` };
@@ -139,7 +140,7 @@ function Payments() {
       <FilterBar
         list={list}
         filters={[
-          { name: "method", label: "Methods", options: ["CASH", "BANK", "MOBILE_MONEY"] },
+          { name: "method", label: "Methods", options: PAYMENT_METHODS },
           { name: "from", label: "From", type: "date" },
           { name: "to", label: "To", type: "date" },
         ]}
@@ -173,6 +174,7 @@ function Payments() {
               },
               { key: "class", label: "Class", render: (p) => p.student.currentClass?.name ?? "—" },
               { key: "method", label: "Method", render: (p) => <Badge value={p.method} tone="blue" /> },
+              { key: "account", label: "Account", render: (p) => p.account || "—" },
               { key: "reference", label: "Reference", render: (p) => p.reference || "—" },
               { key: "receivedByName", label: "Received By" },
               { key: "amount", label: "Amount", right: true, render: (p) => (p.voided ? <span title={p.voidReason}><span className="text-muted line-through">{fmtMoney(p.amount)}</span> <Badge value="VOIDED" /></span> : fmtMoney(p.amount)) },
@@ -189,7 +191,8 @@ function Payments() {
               { name: "studentId", label: "Student", type: "select", source: students, required: true, wide: true },
               { name: "amount", label: "Amount (RF)", type: "number", required: true },
               { name: "paidOn", label: "Payment Date", type: "date", required: true },
-              { name: "method", label: "Method", type: "select", options: ["CASH", "BANK", "MOBILE_MONEY"], required: true },
+              { name: "method", label: "Method", type: "select", options: PAYMENT_METHODS, required: true },
+              { name: "account", label: "Paid Into (bank account)", type: "select", options: SCHOOL_ACCOUNTS, hint: "For bank payments" },
               { name: "reference", label: "Reference / Slip No." },
               { name: "note", label: "Note", wide: true },
             ]}
@@ -208,10 +211,117 @@ function Payments() {
   );
 }
 
+/** True when a fee applies to a class: an empty list of levels means every class. */
+const appliesTo = (fee: Row, levelName?: string) => !fee.section || (!!levelName && String(fee.section).split(",").map((s) => s.trim()).includes(levelName));
+const frequencyLabel = (f: Row) => FEE_FREQUENCIES.find((x) => x.value === f.frequency)?.label ?? "Once a year";
+
+/** Charge several fees to every active student of a class in one go. */
+function ChargeClass({ preselect, onClose }: { preselect?: string; onClose: () => void }) {
+  const { toast } = useFeedback();
+  const fees = useFetch<{ items: Row[] }>("/fee-structures?limit=200&sort=createdAt&dir=asc");
+  const classes = useFetch<{ items: Row[] }>(SOURCES.classes.url);
+  const terms = useFetch<{ items: Row[] }>(SOURCES.terms.url);
+  const [classId, setClassId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [picked, setPicked] = useState<string[]>(preselect ? [preselect] : []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const all = fees.data?.items ?? [];
+  const level = classes.data?.items.find((c) => c.id === classId)?.level?.name as string | undefined;
+  const term = termId || terms.data?.items.find((t) => t.isCurrent)?.id || "";
+  const chosen = all.filter((f) => picked.includes(f.id));
+  const total = chosen.reduce((a, f) => a + Number(f.amount), 0);
+
+  function chooseClass(id: string) {
+    setClassId(id);
+    setError("");
+    // Suggest the fees of that level; the accountant can still tick or untick any of them.
+    const name = classes.data?.items.find((c) => c.id === id)?.level?.name;
+    if (!preselect) setPicked(id ? all.filter((f) => appliesTo(f, name)).map((f) => f.id) : []);
+  }
+
+  async function submit() {
+    if (!classId || !picked.length) return setError("Choose a class and at least one fee");
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api("/finance/charges/bulk", { method: "POST", body: { classId, feeStructureIds: picked, termId: term || undefined, dueDate: dueDate || undefined } });
+      toast(r.charged ? `${r.charged} charge(s) added for ${r.students} student(s)${r.skipped ? `, ${r.skipped} already charged` : ""}` : "Nothing added: these students were already charged these fees");
+      onClose();
+    } catch (e) {
+      setError((e as ApiError).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal wide title="Charge fees to a class" onClose={onClose}>
+      <p className="mb-4 text-muted">Adds the ticked fees to the account of every active student in the class. A student already charged a fee for the same term or year is skipped, so it is safe to run again.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Class" required>
+          <Select value={classId} onChange={chooseClass} source={SOURCES.classes} />
+        </Field>
+        <Field label="Term" hint="Used for fees paid every term">
+          <Select value={term} onChange={setTermId} source={SOURCES.terms} />
+        </Field>
+        <Field label="Due Date">
+          <input type="date" className={inputClass} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </Field>
+      </div>
+      {!fees.data ? (
+        <Spinner />
+      ) : (
+        <ul className="mt-4 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">
+          {all.map((f) => {
+            const fits = !classId || appliesTo(f, level);
+            return (
+              <li key={f.id}>
+                <label className={`flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-tint/50 ${fits ? "" : "opacity-50"}`}>
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-brand"
+                    checked={picked.includes(f.id)}
+                    onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-semibold">{f.name}</span>
+                    <span className="block text-[11px] text-muted">
+                      {frequencyLabel(f)} · {f.section ? String(f.section).replace(/,/g, ", ") : "All classes"}
+                    </span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{fmtMoney(f.amount)}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-3 flex justify-between font-bold text-navy">
+        <span>Total per student ({chosen.length} fee{chosen.length === 1 ? "" : "s"})</span>
+        <span className="tabular-nums">{fmtMoney(total)}</span>
+      </p>
+      {error && (
+        <div className="mt-3">
+          <ErrorBox error={error} />
+        </div>
+      )}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="outline" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button loading={busy} onClick={submit}>
+          Charge students
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function Fees() {
   const { can } = useMe();
-  const { toast } = useFeedback();
-  const [bulk, setBulk] = useState<Row | null>(null);
+  const [charging, setCharging] = useState<{ feeId?: string } | null>(null);
   return (
     <>
       <Resource
@@ -220,47 +330,52 @@ function Fees() {
         endpoint="/fee-structures"
         noun="fee"
         write={["finance.manage"]}
+        defaults={{ limit: 50 }}
+        filters={[
+          { name: "frequency", label: "Frequencies", options: FEE_FREQUENCIES },
+          { name: "category", label: "Categories", options: FEE_CATEGORIES },
+        ]}
         columns={[
           { key: "name", label: "Fee", sortable: true, render: (f) => <span className="font-semibold">{f.name}</span> },
           { key: "category", label: "Category", render: (f) => f.category || "—" },
-          { key: "term", label: "Term", render: (f) => f.term?.name ?? "Any" },
+          { key: "section", label: "Applies To", render: (f) => (f.section ? String(f.section).replace(/,/g, ", ") : "All classes") },
+          { key: "frequency", label: "Charged", render: (f) => (f.term ? f.term.name : frequencyLabel(f)) },
           { key: "amount", label: "Amount", sortable: true, right: true, render: (f) => fmtMoney(f.amount) },
         ]}
         fields={[
-          { name: "name", label: "Fee Name", required: true, placeholder: "Tuition – Primary" },
-          { name: "category", label: "Category", type: "select", options: ["Tuition", "Transport", "Meals", "Uniform", "Registration", "Other"].map((c) => ({ value: c, label: c })) },
+          { name: "name", label: "Fee Name", required: true, placeholder: "School fees (P1-P3)" },
+          { name: "category", label: "Category", type: "select", options: FEE_CATEGORIES },
           { name: "amount", label: "Amount (RF)", type: "number", required: true },
-          { name: "termId", label: "Term", type: "select", source: SOURCES.terms, from: (f) => f.term?.id },
+          { name: "frequency", label: "Charged", type: "select", options: FEE_FREQUENCIES, required: true, from: (f) => f.frequency ?? "TERMLY" },
+          { name: "section", label: "Applies To (levels)", wide: true, placeholder: "P4,P5", hint: "Level names separated by commas, e.g. Nursery 1,Nursery 2 or P4,P5. Leave empty for all classes." },
         ]}
-        toBody={(v) => ({ ...v, category: v.category || "Tuition" })}
-        rowActions={(row) =>
+        toBody={(v) => ({ ...v, category: v.category || "Tuition", section: String(v.section ?? "").split(",").map((s: string) => s.trim()).filter(Boolean).join(",") })}
+        headerActions={() =>
           can("finance.manage") ? (
-            <Button small variant="outline" onClick={() => setBulk(row)}>
+            <Button variant="outline" onClick={() => setCharging({})}>
               Charge a class
             </Button>
           ) : null
         }
+        rowActions={(row) =>
+          can("finance.manage") ? (
+            <Button small variant="outline" onClick={() => setCharging({ feeId: row.id })}>
+              Charge
+            </Button>
+          ) : null
+        }
       />
-      {bulk && (
-        <Modal title={`Charge “${bulk.name}” to a class`} onClose={() => setBulk(null)}>
-          <p className="mb-4 text-muted">
-            Adds {fmtMoney(bulk.amount)} to the account of every active student in the class. Students already charged this fee for the same term are skipped.
-          </p>
-          <AutoForm
-            fields={[
-              { name: "classId", label: "Class", type: "select", source: SOURCES.classes, required: true },
-              { name: "dueDate", label: "Due Date", type: "date" },
-            ]}
-            submitLabel="Charge students"
-            onCancel={() => setBulk(null)}
-            onSubmit={async (v) => {
-              const r = await api("/finance/charges/bulk", { method: "POST", body: { ...v, feeStructureId: bulk.id } });
-              toast(`${r.charged} student(s) charged${r.skipped ? `, ${r.skipped} already charged` : ""}`);
-              setBulk(null);
-            }}
-          />
-        </Modal>
-      )}
+      <Card title="Where parents pay" className="mt-5">
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {SCHOOL_ACCOUNTS.map((a) => (
+            <li key={a.value} className="rounded-md bg-tint/60 px-3 py-2 font-semibold tabular-nums text-navy">
+              {a.label}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-muted">Transport is paid per term into the transport account.</p>
+      </Card>
+      {charging && <ChargeClass preselect={charging.feeId} onClose={() => setCharging(null)} />}
     </>
   );
 }

@@ -2,19 +2,17 @@
 
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { AuthError, AuthFrame, PillButton, PillInput, RecaptchaCheck } from "@/components/auth-frame";
+import { AuthError, AuthFrame, PillButton, PillInput } from "@/components/auth-frame";
 import { api } from "@/lib/api";
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [human, setHuman] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!human) return setError("Please confirm you are not a robot");
     setBusy(true);
     setError("");
     try {
@@ -36,7 +34,6 @@ export default function LoginPage() {
           <Link href="/forgot-password" className="hover:underline">Forgot Password?</Link>
         </p>
         <PillButton loading={busy}>Login</PillButton>
-        <RecaptchaCheck checked={human} onChange={setHuman} />
       </form>
     </AuthFrame>
   );

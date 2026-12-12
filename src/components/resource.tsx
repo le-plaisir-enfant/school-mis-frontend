@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { ApiError, api, qs } from "@/lib/api";
 import { useMe } from "@/lib/auth";
@@ -29,7 +29,8 @@ export type Row = Record<string, any>;
 export interface FormField {
   name: string;
   label: string;
-  type?: "text" | "number" | "date" | "datetime-local" | "time" | "email" | "textarea" | "select" | "checkbox";
+  /** "image" stores one uploaded picture address, "images" a list of them. */
+  type?: "text" | "number" | "date" | "datetime-local" | "time" | "email" | "textarea" | "select" | "checkbox" | "image" | "images";
   options?: (Option | string)[];
   source?: Source;
   required?: boolean;
@@ -40,6 +41,8 @@ export interface FormField {
   from?: (row: Row) => unknown;
   placeholder?: string;
   wide?: boolean;
+  /** Starts a new titled group of fields, shown as a heading above this field. */
+  section?: string;
 }
 
 export interface FilterDef {
@@ -48,6 +51,68 @@ export interface FilterDef {
   type?: "select" | "date";
   options?: (Option | string)[];
   source?: Source;
+}
+
+/** Upload pictures for the public website; keeps their addresses. */
+export function ImageInput({ value, onChange, multiple }: { value: string | string[]; onChange: (v: string | string[]) => void; multiple?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const list = (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean);
+
+  async function upload(files: FileList) {
+    setBusy(true);
+    setError("");
+    try {
+      const urls: string[] = [];
+      for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.append("file", file);
+        urls.push((await api<{ url: string }>("/website-media", { method: "POST", form })).url);
+      }
+      onChange(multiple ? [...list, ...urls] : urls[0]);
+    } catch (e) {
+      setError((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        {list.map((src, i) => (
+          <span key={src + i} className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="" className="h-16 w-24 rounded-md border border-line bg-tint object-cover" />
+            <button
+              type="button"
+              aria-label="Remove picture"
+              onClick={() => onChange(multiple ? list.filter((_, j) => j !== i) : "")}
+              className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-danger text-white shadow"
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
+        {(multiple || !list.length) && (
+          <label className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-black/15 px-3 text-xs font-semibold text-navy hover:bg-tint ${busy ? "pointer-events-none opacity-50" : ""}`}>
+            <Upload className="size-3.5" /> {busy ? "Uploading…" : multiple ? "Add pictures" : "Upload picture"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              multiple={multiple}
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files?.length) void upload(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {error && <p className="mt-1 text-[11px] font-semibold text-danger">{error}</p>}
+    </div>
+  );
 }
 
 /** A form rendered from field definitions; used by Resource and by custom dialogs. */
@@ -70,8 +135,9 @@ export function AutoForm({
   const [values, setValues] = useState<Row>(() =>
     Object.fromEntries(
       shown.map((f) => {
-        const raw = initial ? (f.from ? f.from(initial) : initial[f.name]) : undefined;
-        let v = raw ?? (f.type === "checkbox" ? false : "");
+        // `from` also supplies the starting value of a new record (it then receives an empty row).
+        const raw = f.from ? f.from(initial ?? {}) : initial?.[f.name];
+        let v = raw ?? (f.type === "checkbox" ? false : f.type === "images" ? [] : "");
         if (f.type === "datetime-local" && typeof v === "string" && v) v = new Date(new Date(v).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         if (f.type === "time" && typeof v === "string") v = v.slice(0, 5);
         return [f.name, v];
@@ -104,9 +170,21 @@ export function AutoForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        {shown.map((f) => (
-          <div key={f.name} className={f.type === "textarea" || f.wide ? "sm:col-span-2" : ""}>
-            {f.type === "checkbox" ? (
+        {shown.map((f) => [
+          f.section && (
+            <h3 key={`${f.name}-section`} className="mt-2 border-b border-line pb-1 text-xs font-bold uppercase tracking-wide text-brand first:mt-0 sm:col-span-2">
+              {f.section}
+            </h3>
+          ),
+          <div key={f.name} className={f.type === "textarea" || f.type === "images" || f.wide ? "sm:col-span-2" : ""}>
+            {f.type === "image" || f.type === "images" ? (
+              // Not wrapped in a <label>: clicking the caption must not press a button inside.
+              <div>
+                <p className="mb-1 text-xs font-semibold text-navy">{f.label}</p>
+                <ImageInput multiple={f.type === "images"} value={values[f.name]} onChange={(v) => set(f.name, v)} />
+                {f.hint && <p className="mt-1 text-[11px] text-muted">{f.hint}</p>}
+              </div>
+            ) : f.type === "checkbox" ? (
               <label className="flex h-9 items-center gap-2 font-semibold text-navy sm:mt-5">
                 <input type="checkbox" className="size-4 accent-brand" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
                 {f.label}
@@ -131,8 +209,8 @@ export function AutoForm({
                 )}
               </Field>
             )}
-          </div>
-        ))}
+          </div>,
+        ])}
       </div>
       {error && <ErrorBox error={error} />}
       <div className="flex justify-end gap-2">
@@ -224,6 +302,7 @@ export function Resource({
   canCreate = true,
   embedded,
   reloadKey,
+  wideForm,
 }: {
   title: string;
   subtitle?: string;
@@ -245,6 +324,8 @@ export function Resource({
   /** Render without the page header (inside a tab). */
   embedded?: boolean;
   reloadKey?: unknown;
+  /** Use the wider dialog for long forms. */
+  wideForm?: boolean;
 }) {
   const { can } = useMe();
   const { toast, confirm } = useFeedback();
@@ -342,7 +423,7 @@ export function Resource({
         )}
       </Card>
       {form && fields && (
-        <Modal title={form.row ? `Edit ${noun}` : `Add ${noun}`} onClose={() => setForm(null)}>
+        <Modal wide={wideForm} title={form.row ? `Edit ${noun}` : `Add ${noun}`} onClose={() => setForm(null)}>
           <AutoForm fields={fields} initial={form.row ?? undefined} editing={!!form.row} onSubmit={save} onCancel={() => setForm(null)} submitLabel={form.row ? "Save changes" : `Add ${noun}`} />
         </Modal>
       )}

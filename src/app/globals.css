@@ -18,7 +18,16 @@ body {
   color: #000000;
 }
 
+/* Report cards and other printed pages: A4 with a small margin. */
+@page {
+  size: A4;
+  margin: 7mm;
+}
+
 @media print {
+  .transcript {
+    break-inside: avoid;
+  }
   .no-print {
     display: none !important;
   }

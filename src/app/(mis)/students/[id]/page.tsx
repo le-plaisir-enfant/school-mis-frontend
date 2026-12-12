@@ -4,7 +4,8 @@ import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { type ApiError, api, download, fmtDate, fmtDateTime, fmtMoney } from "@/lib/api";
+import { type ApiError, api, download, fmtDate, fmtDateTime, fmtMoney, label } from "@/lib/api";
+import { PAYMENT_METHODS, SCHOOL_ACCOUNTS } from "@/lib/school";
 import { useMe } from "@/lib/auth";
 import { AutoForm, type FormField, type Row } from "@/components/resource";
 import { Badge, Button, Card, DataTable, Empty, ErrorBox, Modal, PageHeader, Spinner, Stat, Tabs, useFeedback, useFetch } from "@/components/ui";
@@ -12,6 +13,7 @@ import { Badge, Button, Card, DataTable, Empty, ErrorBox, Modal, PageHeader, Spi
 const GUARDIAN_FIELDS: FormField[] = [
   { name: "fullName", label: "Full Name", required: true },
   { name: "relationship", label: "Relationship", placeholder: "Mother, Father, Guardian…" },
+  { name: "nationalId", label: "ID No." },
   { name: "phone", label: "Phone" },
   { name: "email", label: "Email", type: "email" },
   { name: "address", label: "Address", wide: true },
@@ -25,6 +27,15 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
       <dd className="mt-0.5 font-medium">{value || "—"}</dd>
     </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-3 border-b border-line pb-1 text-xs font-bold uppercase tracking-wide text-brand">{title}</h3>
+      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</dl>
+    </section>
   );
 }
 
@@ -55,6 +66,7 @@ function Guardians({ student, reload }: { student: Row; reload: () => void }) {
         columns={[
           { key: "fullName", label: "Name", render: (g) => <span className="font-semibold">{g.fullName} {g.isPrimary && <Badge value="PRIMARY" tone="blue" />}</span> },
           { key: "relationship", label: "Relationship", render: (g) => g.relationship || "—" },
+          { key: "nationalId", label: "ID No.", render: (g) => g.nationalId || "—" },
           { key: "phone", label: "Phone", render: (g) => g.phone || "—" },
           { key: "email", label: "Email", render: (g) => g.email || "—" },
           ...(editable
@@ -169,6 +181,7 @@ function Finance({ id }: { id: string }) {
           { key: "receiptNo", label: "Receipt", render: (p) => <span className="font-semibold">{p.receiptNo}</span> },
           { key: "paidOn", label: "Date", render: (p) => fmtDate(p.paidOn) },
           { key: "method", label: "Method" },
+          { key: "account", label: "Account", render: (p) => p.account || "—" },
           { key: "reference", label: "Reference", render: (p) => p.reference || "—" },
           { key: "receivedByName", label: "Received By" },
           { key: "amount", label: "Amount", right: true, render: (p) => <span className={p.voided ? "text-muted line-through" : ""}>{fmtMoney(p.amount)}</span> },
@@ -228,7 +241,8 @@ function Finance({ id }: { id: string }) {
                 : [
                     { name: "amount", label: "Amount (RF)", type: "number", required: true },
                     { name: "paidOn", label: "Payment Date", type: "date" },
-                    { name: "method", label: "Method", type: "select", options: ["CASH", "BANK", "MOBILE_MONEY"], required: true },
+                    { name: "method", label: "Method", type: "select", options: PAYMENT_METHODS, required: true },
+                    { name: "account", label: "Paid Into (bank account)", type: "select", options: SCHOOL_ACCOUNTS, hint: "For bank payments" },
                     { name: "reference", label: "Reference / Slip No." },
                     { name: "note", label: "Note", wide: true },
                   ]
@@ -374,20 +388,45 @@ export default function StudentPage() {
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       <Card>
         {tab === "personal" && (
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Info label="Registration Number" value={s.regNo} />
-            <Info label="Gender" value={s.gender === "F" ? "Girl" : s.gender === "M" ? "Boy" : ""} />
-            <Info label="Date of Birth" value={fmtDate(s.dateOfBirth)} />
-            <Info label="Nationality" value={s.nationality} />
-            <Info label="Class" value={s.currentClass ? `${s.currentClass.name} (${s.currentClass.level?.name})` : ""} />
-            <Info label="Address" value={s.address} />
-            <Info label="Information Prepared By" value={s.preparedBy} />
-            <Info label="Entered Into MIS By" value={s.enteredBy?.fullName} />
-            <Info label="Registered On" value={fmtDateTime(s.createdAt)} />
-            <div className="sm:col-span-2 lg:col-span-3">
-              <Info label="Notes" value={s.notes} />
-            </div>
-          </dl>
+          <div className="space-y-6">
+            <Section title="Student Information">
+              <Info label="Registration Number" value={s.regNo} />
+              <Info label="Gender" value={s.gender === "F" ? "Girl" : s.gender === "M" ? "Boy" : ""} />
+              <Info label="Date of Birth" value={s.dateOfBirth && fmtDate(s.dateOfBirth)} />
+              <Info label="Nationality" value={s.nationality} />
+              <Info label="Class" value={s.currentClass ? `${s.currentClass.name} (${s.currentClass.level?.name})` : ""} />
+              <Info label="Disability" value={s.disability} />
+            </Section>
+            <Section title="Place of Residence">
+              <Info label="Province" value={s.province} />
+              <Info label="District" value={s.district} />
+              <Info label="Sector" value={s.sector} />
+              <Info label="Cell" value={s.cell} />
+              <Info label="Village" value={s.village} />
+              {s.address && <Info label="Address (older records)" value={s.address} />}
+            </Section>
+            <Section title="Previous School">
+              <Info label="School Name" value={s.previousSchool} />
+              <Info label="SDMS Code" value={s.previousSchoolSdmsCode} />
+              <Info label="Location" value={[s.previousSchoolSector, s.previousSchoolDistrict, s.previousSchoolProvince].filter(Boolean).join(", ")} />
+            </Section>
+            <Section title="Health & Personality">
+              <Info label="Child’s Personality" value={s.personality} />
+              <Info label="Chronic Illness" value={s.chronicIllness} />
+              <Info label="Medical or Religious Diet" value={s.diet} />
+              <Info label="Health Insurance" value={s.insurance} />
+            </Section>
+            <Section title="Declaration & Office Use">
+              <Info label="Legal Representative" value={[s.legalRepresentative && label(s.legalRepresentative), s.legalRepresentativeName].filter(Boolean).join(" · ")} />
+              <Info label="Date on the Form" value={s.registrationDate && fmtDate(s.registrationDate)} />
+              <Info label="Information Prepared By" value={s.preparedBy} />
+              <Info label="Registered in the MIS By" value={s.enteredBy?.fullName} />
+              <Info label="Entered On" value={fmtDateTime(s.createdAt)} />
+              <div className="sm:col-span-2 lg:col-span-3">
+                <Info label="Notes" value={s.notes} />
+              </div>
+            </Section>
+          </div>
         )}
         {tab === "guardians" && <Guardians student={s} reload={reload} />}
         {tab === "history" && (

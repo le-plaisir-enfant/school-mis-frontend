@@ -42,6 +42,27 @@ function Review({ app, onClose }: { app: Row; onClose: (changed: boolean) => voi
     ["Address", app.address || "—"],
   ];
 
+  // The rest of the registration form, when the parent filled it in online.
+  const f: Row = app.form ?? {};
+  const join = (...v: (string | undefined)[]) => v.filter(Boolean).join(" · ");
+  const more = (
+    [
+      ["Nationality", app.nationality],
+      ["Disability", f.disability],
+      ["Father", join(f.fatherName, f.fatherPhone, f.fatherEmail, f.fatherId && `ID ${f.fatherId}`)],
+      ["Mother", join(f.motherName, f.motherPhone, f.motherEmail, f.motherId && `ID ${f.motherId}`)],
+      ["Guardian", f.guardianName],
+      ["Residence", join(f.province, f.district, f.sector, f.cell, f.village)],
+      ["Previous School", join(f.previousSchool, f.previousSchoolSdmsCode && `SDMS ${f.previousSchoolSdmsCode}`, f.previousSchoolProvince, f.previousSchoolDistrict, f.previousSchoolSector)],
+      ["Personality", f.personality],
+      ["Chronic Illness", f.chronicIllness],
+      ["Diet", f.diet],
+      ["Health Insurance", f.insurance],
+      ["Legal Representative", join(label(f.legalRepresentative || "") === "—" ? "" : label(f.legalRepresentative), f.legalRepresentativeName)],
+    ] as [string, string | undefined][]
+  ).filter(([, v]) => v);
+  rows.push(...(more as [string, string][]));
+
   return (
     <Modal wide title="Application" onClose={() => onClose(false)}>
       <dl className="grid gap-3 sm:grid-cols-2">
@@ -100,7 +121,7 @@ export default function AdmissionsPage() {
     <>
       <Resource
         title="Admissions"
-        subtitle="Applications submitted through the public website. Approving one registers the student."
+        subtitle="Registration forms sent from the public website. Approving one registers the student with everything the parent filled in."
         endpoint="/applications"
         noun="application"
         reloadKey={version}
